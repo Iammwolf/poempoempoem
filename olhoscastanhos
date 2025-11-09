@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Poema - Yan</title>
+
+  <!-- Preconnect / preload for Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* Reset & sensible defaults */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html,body { height:100%; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-image: url("data:image/jpg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQ...hMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      font-family: "Dancing Script", cursive;
+      color: #ff69b4; /* hotpink */
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* A subtle overlay to help text contrast. Keeps background visible. */
+    .overlay {
+      background: rgba(0,0,0,0.35);
+      padding: 28px;
+      border-radius: 12px;
+      backdrop-filter: blur(3px);
+      max-width: 900px;
+      width: calc(100% - 48px);
+      box-shadow: 0 6px 30px rgba(0,0,0,0.5);
+      text-align: center;
+    }
+
+    .poem-line {
+      font-size: 3.2rem;
+      line-height: 1.25;
+      margin: 0.8rem 0;
+      white-space: pre-wrap;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      text-shadow: 0 0 14px rgba(0,0,0,0.8);
+      color: currentColor;
+    }
+
+    .poem-line.visible { opacity: 1; }
+
+    .controls {
+      margin-top: 12px;
+      display:flex;
+      gap: 8px;
+      justify-content:center;
+    }
+    .controls button {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      font-size: 0.95rem;
+    }
+    .controls button:active { transform: translateY(1px); }
+
+    @media (max-width: 600px) {
+      .poem-line { font-size: 2.4rem; }
+      .overlay { padding: 18px; }
+    }
+
+    /* Respect users who prefer reduced motion: render all lines instantly */
+    @media (prefers-reduced-motion: reduce) {
+      .poem-line { transition: none; opacity: 1 !important; }
+      .controls { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="overlay" id="poem-region" role="status" aria-live="polite" aria-atomic="false" tabindex="0">
+    <!-- Poem lines will be injected here -->
+    <div id="texto" aria-hidden="false"></div>
+
+    <div class="controls" aria-hidden="false">
+      <button id="toggle-pause" type="button">Pausar</button>
+      <button id="skip-all" type="button">Mostrar tudo</button>
+    </div>
+  </main>
+
+  <script>
+    // ✏️ LINHAS DO POEMA
+    const lines = [
+      "O olho, os olhos, os teus olhos, os meus.",
+      "Um caminho, só quem sabe é quem já percorreu",
+      "Eu visito os sorrisos teus",
+      "Meu peito grita um segredo que era meu",
+      "Amarelo, branco, rosa, azul",
+      "Tá tão na cara que eu te quero ao Norte,Oeste,Leste e Sul?"
+    ];
+
+    // Configuráveis (ms)
+    const TYPING_SPEED = 100;       // ms por caractere
+    const PAUSE_BETWEEN_LINES = 600; // ms após cada linha
+
+    const container = document.getElementById('texto');
+    const btnPause = document.getElementById('toggle-pause');
+    const btnSkip = document.getElementById('skip-all');
+    const poemRegion = document.getElementById('poem-region');
+
+    let isPaused = false;
+    let skipAll = false;
+    let currentTypingCancel = null;
+
+    // Cria um elemento linha e o anexa
+    function createLineElement() {
+      const el = document.createElement('div');
+      el.className = 'poem-line';
+      container.appendChild(el);
+      return el;
+    }
+
+    // Digita uma linha com cancelabilidade (suporta skip/pause)
+    function typeLine(el, text, speed) {
+      return new Promise(resolve => {
+        el.classList.add('visible'); // torna visível (opacity transition)
+        el.textContent = '';
+
+        let idx = 0;
+        let cancelled = false;
+        currentTypingCancel = () => { cancelled = true; };
+
+        function step() {
+          if (cancelled || skipAll) {
+            // Renderiza o restante de uma vez
+            el.textContent = text;
+            currentTypingCancel = null;
+            setTimeout(resolve, PAUSE_BETWEEN_LINES);
+            return;
+          }
+          if (isPaused) {
+            // Poll until unpaused
+            setTimeout(step, 100);
+            return;
+          }
+          // Append next character and schedule next
+          el.textContent += text[idx];
+          idx++;
+          if (idx >= text.length) {
+            currentTypingCancel = null;
+            setTimeout(resolve, PAUSE_BETWEEN_LINES);
+            return;
+          }
+          setTimeout(step, speed);
+        }
+
+        // Start typing (but if user prefers reduced motion, render instantly)
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduced) {
+          el.textContent = text;
+          currentTypingCancel = null;
+          setTimeout(resolve, 60); // small delay so sequence still visually appears
+        } else {
+          step();
+        }
+      });
+    }
+
+    // Sequencia principal
+    async function start() {
+      // Ensure container empty
+      container.innerHTML = '';
+      for (const text of lines) {
+        if (skipAll) {
+          // If user asked to skip everything, render remaining lines immediately
+          const el = createLineElement();
+          el.textContent = text;
+          el.classList.add('visible');
+          continue;
+        }
+        const el = createLineElement();
+        await typeLine(el, text, TYPING_SPEED);
+      }
+      // Move keyboard focus to the poem (help screen reader users notice the end)
+      poemRegion.focus();
+    }
+
+    // Buttons: toggle pause/resume
+    btnPause.addEventListener('click', () => {
+      isPaused = !isPaused;
+      btnPause.textContent = isPaused ? 'Retomar' : 'Pausar';
+    });
+
+    // Skip current typing and show all lines immediately
+    btnSkip.addEventListener('click', () => {
+      skipAll = true;
+      // If there is an in-progress typing, cancel it so the typing loop renders whole text
+      if (typeof currentTypingCancel === 'function') currentTypingCancel();
+      // If typing has finished earlier, ensure any remaining lines are appended
+      // (start loop handles skipAll condition)
+      // Optionally update buttons
+      btnPause.disabled = true;
+      btnSkip.disabled = true;
+    });
+
+    // Keyboard accessibility: Space toggles skip/show all, or pause/resume
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        // If shift+space -> toggle pause, else skip all
+        if (e.shiftKey) {
+          btnPause.click();
+        } else {
+          btnSkip.click();
+        }
+        e.preventDefault();
+      }
+    });
+
+    // Start the typing
+    start();
+
+    // If you want to programmatically restart later, expose start on window:
+    // window.startPoem = start;
+  </script>
+</body>
+</html>
